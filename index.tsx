@@ -17,14 +17,15 @@ posthog.init('phc_ye5SfajjJFkrj8C8cExzZG34ft4Xha8LjNiHc6RYaavL', buildPostHogOpt
   autocapture: true,
   capture_pageview: true,
   capture_pageleave: true,
+  // No screen recording in this app (lead, 2026-12-23: "in apps where families or young players
+  // type, there is no screen recording at all"). Local and final: the shared project's remote
+  // setting cannot switch it on here. Events stay.
+  disable_session_recording: true,
+  // Second floor, in case recording is ever switched on again in code: every typed field masked.
+  // Never a maskInputFn that returns the text: in rrweb it replaces the masking (it recorded
+  // every field except passwords as typed until 2026-12-23).
   session_recording: {
-    maskAllInputs: false,
-    maskInputFn: (text: string, element?: HTMLElement) => {
-      if ((element as HTMLInputElement | undefined)?.type === 'password') {
-        return '*'.repeat(text.length);
-      }
-      return text;
-    },
+    maskAllInputs: true,
   },
 }));
 if (typeof window !== 'undefined' && localStorage.getItem('ph_internal') === '1') {
