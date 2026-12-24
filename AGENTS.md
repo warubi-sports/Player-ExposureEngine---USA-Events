@@ -23,7 +23,8 @@ AI-powered visibility calculator for elite youth soccer players targeting US col
 
 ## Key Files
 - `App.tsx` — Main layout, theme state, analysis orchestration
-- `components/PlayerInputForm.tsx` contains the multi-section form, localStorage autosave and demo data. Read this large file in parts.
+- `components/PlayerInputForm.tsx` contains the multi-section form, localStorage autosave and demo data. Read this large file in parts. Every question starts empty (`null` = not answered); never give one a first value. A demo profile is never kept as a draft.
+- `lib/needed-answers.js` holds the one list of answers a score needs. The form and `api/analyze.ts` both check it; without them there is no score.
 - `components/AnalysisResult.tsx` contains the results dashboard, Player/Coach view toggle and PDF export. Read this large file in parts.
 - `api/analyze.ts` contains the Vercel serverless function with the Gemini system prompt. Read this large file in parts.
 - `services/geminiService.ts` — Client-side Gemini integration + deterministic readiness calc

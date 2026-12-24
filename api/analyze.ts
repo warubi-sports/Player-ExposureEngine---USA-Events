@@ -4,6 +4,7 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node';
 import { GoogleGenAI, Type } from '@google/genai';
 import { resolveItpTarget, itpProfileHeaders, referralPaused } from '../lib/itp-target.js';
+import { missingAnswers } from '../lib/needed-answers.js';
 
 // System prompt inlined here because Vercel's serverless bundler can't resolve
 // cross-directory TypeScript imports from the Vite project root.
@@ -22,6 +23,8 @@ Your job is to:
 1 - Estimate how visible and realistic each college level is for this player right now: NCAA D1, NCAA D2, NCAA D3, NAIA, JUCO.
 2 - Diagnose the main constraints: ability, academics, league environment, maturity/experience, and market execution.
 3 - Give a clear, ruthless but useful 90 day plan that improves their situation at the right levels.
+
+A field whose value is null or empty was NOT answered. Never read it as zero, average or "no", and never state it as a fact: skip the step that needs it.
 
 Follow this simple scoring model exactly.
 
@@ -78,7 +81,7 @@ Using unweightedGpa:
 - High academic - GPA >= 3.7
 - Solid academic - GPA 3.0 to 3.69
 - Risky - GPA 2.3 to 2.99
-- Problem - GPA < 2.3 or missing
+- Problem - GPA < 2.3
 
 **NCAA WARNING**: If GPA < 2.3, you MUST flag a "High" severity risk regarding "NCAA Eligibility Center Warning".
 
@@ -408,6 +411,10 @@ function validateProfile(profile: any): string | null {
   if (!profile.position || typeof profile.position !== 'string') return 'Invalid position';
   if (typeof profile.gradYear !== 'number' || profile.gradYear < 2020 || profile.gradYear > 2035)
     return 'Invalid graduation year';
+
+  // No score from answers nobody gave
+  const missing = missingAnswers(profile);
+  if (missing.length > 0) return `Please answer first: ${missing.join(', ')}`;
 
   // Check string field lengths to prevent token abuse
   const jsonSize = JSON.stringify(profile).length;

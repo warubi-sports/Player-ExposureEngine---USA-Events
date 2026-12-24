@@ -517,11 +517,11 @@ const AnalysisResultView: React.FC<Props> = ({ result, profile, onReset, isDark,
                  </div>
                  <div>
                     <span className="block text-slate-400 dark:text-slate-500 text-[10px] uppercase tracking-wider mb-1">Height</span>
-                    <span className="text-slate-900 dark:text-white">{profile.height}</span>
+                    <span className="text-slate-900 dark:text-white">{profile.height || 'Not given'}</span>
                  </div>
                  <div>
                     <span className="block text-slate-400 dark:text-slate-500 text-[10px] uppercase tracking-wider mb-1">Dominant Foot</span>
-                    <span className="text-slate-900 dark:text-white">{profile.dominantFoot}</span>
+                    <span className="text-slate-900 dark:text-white">{profile.dominantFoot || 'Not given'}</span>
                  </div>
                  <div>
                     <span className="block text-slate-400 dark:text-slate-500 text-[10px] uppercase tracking-wider mb-1">GPA</span>
