@@ -349,15 +349,14 @@ const PlayerInputForm: React.FC<Props> = ({ onSubmit, isLoading }) => {
     }
   }, []);
 
-  // A demo profile is never kept: the next visit would open with somebody else's answers.
-  const saveDraft = () => {
-    if (!isDemo) localStorage.setItem(DRAFT_KEY, JSON.stringify({ ...profile, heightFt, heightIn }));
-  };
-
   // Save to Local Storage on Change
   useEffect(() => {
+    // A demo profile is never kept: the next visit would open with somebody else's answers.
+    if (isDemo) return;
     // Debounce slightly to avoid rapid writes
-    const timer = setTimeout(saveDraft, 500);
+    const timer = setTimeout(() => {
+      localStorage.setItem(DRAFT_KEY, JSON.stringify({ ...profile, heightFt, heightIn }));
+    }, 500);
     return () => clearTimeout(timer);
   }, [profile, heightFt, heightIn, isDemo]);
 
@@ -460,7 +459,6 @@ const PlayerInputForm: React.FC<Props> = ({ onSubmit, isLoading }) => {
     const demoData = DEMO_PROFILES[key];
     if (!demoData) return;
 
-    saveDraft(); // the person's own answers so far, before the demo takes the screen
     setIsDemo(true);
     setHeightFt(5);
     setHeightIn(10);
@@ -498,7 +496,6 @@ const PlayerInputForm: React.FC<Props> = ({ onSubmit, isLoading }) => {
     const missing = missingAnswers(cleanProfile);
     setMissing(missing);
     if (missing.length > 0) return;
-    saveDraft();
     onSubmit(cleanProfile);
   };
 
