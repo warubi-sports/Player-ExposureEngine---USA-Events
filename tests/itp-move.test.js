@@ -66,8 +66,15 @@ function response() {
     json(body) { this.body = body; return this; },
   };
 }
+// The smallest profile the score route accepts: every needed answer (lib/needed-answers.js), nothing optional.
+const BORN = `${new Date().getFullYear() - 17}-01-01`;
 function profile(referralScoutId = SCOUT) {
-  return { firstName: 'Test', lastName: 'Player', gender: 'Male', position: 'CM', gradYear: 2028, referralScoutId };
+  return {
+    firstName: 'Test', lastName: 'Player', gender: 'Male', position: 'CM', gradYear: 2028, referralScoutId,
+    dateOfBirth: BORN, videoType: 'None', coachesContacted: 0, responsesReceived: 0, offersReceived: 0, academics: { gpa: 3.2 },
+    athleticProfile: { speed: 'Average', strength: 'Average', endurance: 'Average', workRate: 'Average', technical: 'Average', tactical: 'Average' },
+    seasons: [{ year: 2026, competitiveLevel: 'High_School', mainRole: 'Bench', gamesPlayed: 0, minutesPlayedPercent: 0 }],
+  };
 }
 async function analysis(body = profile()) {
   const res = response();
@@ -85,7 +92,8 @@ async function runProbe(authorization = `Bearer ${TOKEN}`) {
 }
 const writers = {
   inline: async () => { assert.equal((await analysis()).statusCode, 200); },
-  standalone: async () => createScoutProspect(profile(), globalThis.__itpGemini.result),
+  // Without a season: this copy also fills team_level from it, the inline copy never did.
+  standalone: async () => createScoutProspect({ ...profile(), seasons: [] }, globalThis.__itpGemini.result),
 };
 
 test('resolver keeps legacy inputs untouched and supplies only the switched profile', () => {
@@ -123,8 +131,8 @@ const legacyBody = JSON.stringify({
   evaluation: { source: 'exposure_engine', score: 0, summary: 'test analysis', strengths: [], weaknesses: [], collegeLevel: null,
     recommendedPathways: [], coach_evaluation: '', readiness_score: {}, visibility_scores: {},
     caliberMin: null, caliberMax: null, caliberLabel: null, caliberConfidence: null },
-  date_of_birth: null, age: null, height: null, dominant_foot: null, nationality: null, club: null, team_level: null,
-  gpa: null, grad_year: 2028, sat_act: null, pace: null, physical: null, technical: null, tactical: null,
+  date_of_birth: BORN, age: 17, height: null, dominant_foot: null, nationality: null, club: null, team_level: null,
+  gpa: 3.2, grad_year: 2028, sat_act: null, pace: 50, physical: 50, technical: 50, tactical: 50,
   activity_status: 'spark', notes: 'Via Exposure Engine. Best fit: null at 0%',
 });
 for (const [name, write] of Object.entries(writers)) {
@@ -184,6 +192,15 @@ test('pause leaves absent or invalid referral analysis unchanged', async () => {
     assert.deepEqual(res.body, globalThis.__itpGemini.result);
   }
   assert.equal(globalThis.__itpGemini.called, 3);
+  assert.equal(requests.length, 0);
+});
+test('an unanswered question gives no score: refused before Gemini and before a scout gets the player', async () => {
+  for (const [change, name] of [[{ videoType: null }, 'video'], [{ athleticProfile: {} }, 'player ratings'], [{ coachesContacted: null }, 'coaches emailed'], [{ seasons: [] }, 'season year']]) {
+    const res = await analysis({ ...profile(), ...change });
+    assert.equal(res.statusCode, 400);
+    assert.match(res.body.error, new RegExp(`^Please answer first: ${name}`));
+  }
+  assert.equal(globalThis.__itpGemini.constructed, 0);
   assert.equal(requests.length, 0);
 });
 test('unset and any non-true pause value preserve Gemini and referral writes', async () => {

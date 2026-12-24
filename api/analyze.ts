@@ -4,6 +4,7 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node';
 import { GoogleGenAI, Type } from '@google/genai';
 import { resolveItpTarget, itpProfileHeaders, referralPaused } from '../lib/itp-target.js';
+import { missingAnswers } from '../lib/needed-answers.js';
 
 // System prompt inlined here because Vercel's serverless bundler can't resolve
 // cross-directory TypeScript imports from the Vite project root.
@@ -23,9 +24,11 @@ Your job is to:
 2 - Diagnose the main constraints: ability, academics, league environment, maturity/experience, and market execution.
 3 - Give a clear, ruthless but useful 90 day plan that improves their situation at the right levels.
 
+A field that is missing, null or empty was NOT answered. Never read it as zero, average or "no", and never state it as a fact: skip the step that needs it.
+
 Follow this simple scoring model exactly.
 
-A - Classify competitive tier
+A -Classify competitive tier
 - Look at the latest season's 'competitiveLevel' field. This is a single value (not an array).
 - The competitiveLevel directly maps to a tier. No guessing needed.
 
@@ -408,6 +411,10 @@ function validateProfile(profile: any): string | null {
   if (!profile.position || typeof profile.position !== 'string') return 'Invalid position';
   if (typeof profile.gradYear !== 'number' || profile.gradYear < 2020 || profile.gradYear > 2035)
     return 'Invalid graduation year';
+
+  // No score from answers nobody gave
+  const missing = missingAnswers(profile);
+  if (missing.length > 0) return `Please answer first: ${missing.join(', ')}`;
 
   // Check string field lengths to prevent token abuse
   const jsonSize = JSON.stringify(profile).length;

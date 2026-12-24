@@ -3,11 +3,23 @@ import React, { useState, useEffect, useRef } from 'react';
 import { PlayerProfile, SeasonStat, ExposureEvent, Position, CompetitiveLevel } from '../types';
 import { NAMED_LEAGUES, GENERIC_LEVELS, COMPETITIVE_LEVEL_LABELS, POSITIONS, ATHLETIC_RATINGS } from '../constants';
 import { Plus, Trash2, ChevronRight, Video, History, Zap, Check, ChevronsUpDown, Lightbulb, ChevronDown, User, GraduationCap, Info, Lock } from 'lucide-react';
+import { missingAnswers } from '../lib/needed-answers.js';
 
 interface Props {
   onSubmit: (profile: PlayerProfile) => void;
   isLoading: boolean;
 }
+
+// null = not answered. A question never starts with an answer in it.
+const EMPTY_SEASON: SeasonStat = {
+  year: null, teamName: '', competitiveLevel: null, namedLeagueRoute: true, minutesPlayedPercent: null,
+  mainRole: null, goals: null, assists: null, gamesPlayed: null, cleanSheets: null, honors: ''
+};
+
+const numberOrNull = (raw: string) => (raw === '' ? null : parseInt(raw, 10));
+
+// "_v2": drafts saved before 2026-12-24 hold the form's old first values, which nobody had answered.
+const DRAFT_KEY = 'exposureEngine_profile_v2';
 
 // Helper component for input labels
 const Label = ({ children }: { children?: React.ReactNode }) => (
@@ -49,7 +61,7 @@ const SectionHeader = ({ step, title, icon: Icon, infoText }: { step: string, ti
 const CompetitiveLevelSelect = ({ value, namedRoute, onSwitch, onChangeLevel }: {
   value: CompetitiveLevel;
   namedRoute: boolean;
-  onSwitch: (isNamed: boolean, defaultLevel: CompetitiveLevel) => void;
+  onSwitch: (isNamed: boolean) => void;
   onChangeLevel: (level: CompetitiveLevel) => void;
 }) => {
   const selectClass = "w-full bg-white dark:bg-slate-950/50 border border-slate-300 dark:border-slate-700/50 rounded-lg p-2.5 text-sm text-slate-900 dark:text-white focus:border-emerald-500 focus:ring-1 focus:ring-emerald-500/50 transition-all hover:border-slate-400 dark:hover:border-slate-600";
@@ -59,14 +71,14 @@ const CompetitiveLevelSelect = ({ value, namedRoute, onSwitch, onChangeLevel }: 
       <div className="flex gap-2">
         <button
           type="button"
-          onClick={() => onSwitch(true, 'MLS_NEXT')}
+          onClick={() => onSwitch(true)}
           className={`flex-1 px-3 py-1.5 rounded-lg text-xs font-medium transition-all border ${namedRoute ? 'bg-emerald-500/10 border-emerald-500/50 text-emerald-400' : 'bg-transparent border-slate-700/50 text-slate-400 hover:border-slate-600'}`}
         >
           NA Youth League
         </button>
         <button
           type="button"
-          onClick={() => onSwitch(false, 'Semi_Professional')}
+          onClick={() => onSwitch(false)}
           className={`flex-1 px-3 py-1.5 rounded-lg text-xs font-medium transition-all border ${!namedRoute ? 'bg-emerald-500/10 border-emerald-500/50 text-emerald-400' : 'bg-transparent border-slate-700/50 text-slate-400 hover:border-slate-600'}`}
         >
           Other / International
@@ -74,9 +86,11 @@ const CompetitiveLevelSelect = ({ value, namedRoute, onSwitch, onChangeLevel }: 
       </div>
       <select
         className={selectClass}
-        value={value}
+        required
+        value={value ?? ''}
         onChange={(e) => onChangeLevel(e.target.value as CompetitiveLevel)}
       >
+        <option value="" disabled>Select level</option>
         {namedRoute ? (
           NAMED_LEAGUES.map(l => (
             <option key={l.value} value={l.value}>{l.label}</option>
@@ -233,12 +247,19 @@ const DEMO_PROFILES: Record<string, Partial<PlayerProfile>> = {
 
 const PlayerInputForm: React.FC<Props> = ({ onSubmit, isLoading }) => {
   // Height state handled locally to allow ft/in inputs
-  const [heightFt, setHeightFt] = useState<number>(5);
-  const [heightIn, setHeightIn] = useState<number>(10);
-  
+  const [heightFt, setHeightFt] = useState<number | null>(null);
+  const [heightIn, setHeightIn] = useState<number | null>(null);
+  const hasHeight = heightFt !== null && heightIn !== null;
+  // Height is optional, but one half without the other is no height.
+  const heightStarted = heightFt !== null || heightIn !== null;
+
   // Demo Dropdown State
   const [isDemoOpen, setIsDemoOpen] = useState(false);
+  const [isDemo, setIsDemo] = useState(false);
   const demoRef = useRef<HTMLDivElement>(null);
+
+  // Needed answers that were missing at the last press of the button
+  const [missing, setMissing] = useState<string[]>([]);
 
   // Info Button State (Ratings)
   const [showRatingsInfo, setShowRatingsInfo] = useState(false);
@@ -274,54 +295,41 @@ const PlayerInputForm: React.FC<Props> = ({ onSubmit, isLoading }) => {
     firstName: '',
     lastName: '',
     email: '',
-    gender: 'Male',
+    gender: null,
     dateOfBirth: '',
     citizenship: [],
     experienceLevel: [],
-    position: 'CM',
+    position: null,
     secondaryPositions: [],
-    dominantFoot: 'Right',
-    height: '5\'10"',
-    gradYear: 2026,
+    dominantFoot: null,
+    height: null,
+    gradYear: null,
     state: '',
-    videoType: 'None',
-    coachesContacted: 0,
-    responsesReceived: 0,
-    offersReceived: 0,
+    videoType: null,
+    coachesContacted: null,
+    responsesReceived: null,
+    offersReceived: null,
     academics: {
-      graduationYear: 2026,
-      gpa: 3.0,
+      graduationYear: null,
+      gpa: null,
       testScore: ''
     },
     athleticProfile: {
-      speed: 'Average',
-      strength: 'Average',
-      endurance: 'Average',
-      workRate: 'Average',
-      technical: 'Average',
-      tactical: 'Average'
+      speed: null,
+      strength: null,
+      endurance: null,
+      workRate: null,
+      technical: null,
+      tactical: null
     },
-    seasons: [
-      {
-        year: 2025,
-        teamName: '',
-        competitiveLevel: 'ECNL_GA' as CompetitiveLevel,
-        namedLeagueRoute: true,
-        minutesPlayedPercent: 80,
-        mainRole: 'Key_Starter',
-        goals: 0,
-        assists: 0,
-        gamesPlayed: 0,
-        cleanSheets: 0,
-        honors: ''
-      }
-    ],
+    seasons: [EMPTY_SEASON],
     events: []
   });
 
   // Load from Local Storage on Mount
   useEffect(() => {
-    const savedProfile = localStorage.getItem('exposureEngine_profile');
+    localStorage.removeItem('exposureEngine_profile');
+    const savedProfile = localStorage.getItem(DRAFT_KEY);
     if (savedProfile) {
       try {
         const parsed = JSON.parse(savedProfile);
@@ -334,8 +342,7 @@ const PlayerInputForm: React.FC<Props> = ({ onSubmit, isLoading }) => {
         setProfile(parsed);
         // Re-calculate height ft/in for local state
         if (parsed.height) {
-            const ft = parseInt(parsed.height.split("'")[0]) || 5;
-            const inch = parseInt(parsed.height.split("'")[1]) || 10;
+            const [ft, inch] = parsed.height.split("'").map((part: string) => parseInt(part, 10));
             setHeightFt(ft);
             setHeightIn(inch);
         }
@@ -347,12 +354,14 @@ const PlayerInputForm: React.FC<Props> = ({ onSubmit, isLoading }) => {
 
   // Save to Local Storage on Change
   useEffect(() => {
+    // A demo profile is never kept: the next visit would open with somebody else's answers.
+    if (isDemo) return;
     // Debounce slightly to avoid rapid writes
     const timer = setTimeout(() => {
-      localStorage.setItem('exposureEngine_profile', JSON.stringify(profile));
+      localStorage.setItem(DRAFT_KEY, JSON.stringify(profile));
     }, 500);
     return () => clearTimeout(timer);
-  }, [profile]);
+  }, [profile, isDemo]);
 
   // Rotate tips while loading
   useEffect(() => {
@@ -378,7 +387,7 @@ const PlayerInputForm: React.FC<Props> = ({ onSubmit, isLoading }) => {
 
   // Update height string whenever ft/in changes
   useEffect(() => {
-    setProfile(prev => ({ ...prev, height: `${heightFt}'${heightIn}"` }));
+    setProfile(prev => ({ ...prev, height: hasHeight ? `${heightFt}'${heightIn}"` : null }));
   }, [heightFt, heightIn]);
 
   const handleInputChange = (field: keyof PlayerProfile, value: any) => {
@@ -420,21 +429,7 @@ const PlayerInputForm: React.FC<Props> = ({ onSubmit, isLoading }) => {
   const addSeason = () => {
     setProfile(prev => ({
       ...prev,
-      seasons: [
-        ...prev.seasons,
-        {
-          year: prev.seasons[prev.seasons.length - 1].year - 1,
-          teamName: '',
-          competitiveLevel: prev.seasons[prev.seasons.length - 1].competitiveLevel || ('ECNL_GA' as CompetitiveLevel),
-          namedLeagueRoute: prev.seasons[prev.seasons.length - 1].namedLeagueRoute ?? true,
-          minutesPlayedPercent: 50,
-          mainRole: 'Rotation',
-          goals: 0,
-          assists: 0,
-          gamesPlayed: 0,
-          honors: ''
-        }
-      ]
+      seasons: [...prev.seasons, { ...EMPTY_SEASON, namedLeagueRoute: prev.seasons[prev.seasons.length - 1].namedLeagueRoute ?? true }]
     }));
   };
 
@@ -472,6 +467,7 @@ const PlayerInputForm: React.FC<Props> = ({ onSubmit, isLoading }) => {
     const demoData = DEMO_PROFILES[key];
     if (!demoData) return;
 
+    setIsDemo(true);
     setHeightFt(5);
     setHeightIn(10);
     setProfile(prev => ({
@@ -497,14 +493,18 @@ const PlayerInputForm: React.FC<Props> = ({ onSubmit, isLoading }) => {
       ...profile,
       academics: {
         ...profile.academics,
-        gpa: !isNaN(gpaNum) ? gpaNum : 0,
+        gpa: !isNaN(gpaNum) ? gpaNum : null,
       },
     };
+    // The browser already asks for each needed answer; this is the same list the server checks.
+    const missing = missingAnswers(cleanProfile);
+    setMissing(missing);
+    if (missing.length > 0) return;
     onSubmit(cleanProfile);
   };
 
   // Calculate CM for display
-  const heightCm = Math.round((heightFt * 30.48) + (heightIn * 2.54));
+  const heightCm = hasHeight ? Math.round((heightFt * 30.48) + (heightIn * 2.54)) : null;
 
   const inputClass = "w-full bg-white dark:bg-slate-950/50 border border-slate-300 dark:border-slate-700/50 rounded-lg p-2.5 text-sm text-slate-900 dark:text-white focus:border-emerald-500 focus:ring-1 focus:ring-emerald-500/50 transition-all placeholder:text-slate-400 dark:placeholder:text-slate-600 hover:border-slate-400 dark:hover:border-slate-600";
   const selectClass = "w-full bg-white dark:bg-slate-950/50 border border-slate-300 dark:border-slate-700/50 rounded-lg p-2.5 text-sm text-slate-900 dark:text-white focus:border-emerald-500 focus:ring-1 focus:ring-emerald-500/50 transition-all appearance-none cursor-pointer hover:border-slate-400 dark:hover:border-slate-600";
@@ -587,29 +587,29 @@ const PlayerInputForm: React.FC<Props> = ({ onSubmit, isLoading }) => {
           </div>
           <div>
             <Label>Gender</Label>
+            {/* Real radio buttons, so the browser asks for this answer like for every other needed one */}
             <div className="grid grid-cols-2 gap-2">
-              <button
-                type="button"
-                onClick={() => handleInputChange('gender', 'Male')}
-                className={`py-2.5 text-sm rounded-lg border transition-all ${
-                  profile.gender === 'Male'
-                    ? 'bg-emerald-500/10 dark:bg-emerald-500/20 border-emerald-500 text-emerald-600 dark:text-emerald-400'
-                    : 'bg-white dark:bg-slate-950/50 border-slate-300 dark:border-slate-700/50 text-slate-500 dark:text-slate-400 hover:bg-slate-50 dark:hover:bg-slate-900'
-                }`}
-              >
-                Male
-              </button>
-              <button
-                type="button"
-                onClick={() => handleInputChange('gender', 'Female')}
-                className={`py-2.5 text-sm rounded-lg border transition-all ${
-                  profile.gender === 'Female'
-                    ? 'bg-emerald-500/10 dark:bg-emerald-500/20 border-emerald-500 text-emerald-600 dark:text-emerald-400'
-                    : 'bg-white dark:bg-slate-950/50 border-slate-300 dark:border-slate-700/50 text-slate-500 dark:text-slate-400 hover:bg-slate-50 dark:hover:bg-slate-900'
-                }`}
-              >
-                Female
-              </button>
+              {(['Male', 'Female'] as const).map(gender => (
+                <label
+                  key={gender}
+                  className={`relative py-2.5 text-sm text-center cursor-pointer rounded-lg border transition-all focus-within:ring-2 focus-within:ring-emerald-500/50 ${
+                    profile.gender === gender
+                      ? 'bg-emerald-500/10 dark:bg-emerald-500/20 border-emerald-500 text-emerald-600 dark:text-emerald-400'
+                      : 'bg-white dark:bg-slate-950/50 border-slate-300 dark:border-slate-700/50 text-slate-500 dark:text-slate-400 hover:bg-slate-50 dark:hover:bg-slate-900'
+                  }`}
+                >
+                  <input
+                    type="radio"
+                    name="gender"
+                    value={gender}
+                    required
+                    checked={profile.gender === gender}
+                    onChange={() => handleInputChange('gender', gender)}
+                    className="absolute inset-0 opacity-0 cursor-pointer"
+                  />
+                  {gender}
+                </label>
+              ))}
             </div>
           </div>
         </div>
@@ -624,10 +624,10 @@ const PlayerInputForm: React.FC<Props> = ({ onSubmit, isLoading }) => {
               max={2030}
               required
               className={`${inputClass} font-mono`}
-              value={profile.gradYear || ''}
+              placeholder={`e.g. ${new Date().getFullYear() + 1}`}
+              value={profile.gradYear ?? ''}
               onChange={(e) => {
-                const val = parseInt(e.target.value);
-                const newVal = isNaN(val) ? 0 : val;
+                const newVal = numberOrNull(e.target.value);
                 handleInputChange('gradYear', newVal);
                 handleAcademicChange('graduationYear', newVal);
               }}
@@ -761,24 +761,26 @@ const PlayerInputForm: React.FC<Props> = ({ onSubmit, isLoading }) => {
             <div className="flex items-center space-x-2">
                <div className="relative flex-1">
                  <input 
-                   type="number" min="4" max="7" 
-                   value={heightFt} 
-                   onChange={(e) => setHeightFt(parseInt(e.target.value) || 0)}
+                   type="number" min="4" max="7"
+                   required={heightStarted}
+                   value={heightFt ?? ''}
+                   onChange={(e) => setHeightFt(numberOrNull(e.target.value))}
                    className={`${inputClass} pr-8`} 
                  />
                  <span className="absolute right-3 top-2.5 text-slate-500 text-xs font-mono">ft</span>
                </div>
                <div className="relative flex-1">
                  <input 
-                   type="number" min="0" max="11" 
-                   value={heightIn} 
-                   onChange={(e) => setHeightIn(parseInt(e.target.value) || 0)}
+                   type="number" min="0" max="11"
+                   required={heightStarted}
+                   value={heightIn ?? ''}
+                   onChange={(e) => setHeightIn(numberOrNull(e.target.value))}
                    className={`${inputClass} pr-8`} 
                  />
                  <span className="absolute right-3 top-2.5 text-slate-500 text-xs font-mono">in</span>
                </div>
                <div className="w-16 text-center">
-                 <span className="text-xs text-slate-500 font-mono">({heightCm}cm)</span>
+                 {heightCm !== null && <span className="text-xs text-slate-500 font-mono">({heightCm}cm)</span>}
                </div>
             </div>
           </div>
@@ -810,9 +812,11 @@ const PlayerInputForm: React.FC<Props> = ({ onSubmit, isLoading }) => {
             <div className="relative">
               <select
                 className={selectClass}
-                value={profile.position}
+                required
+                value={profile.position ?? ''}
                 onChange={(e) => handleInputChange('position', e.target.value)}
               >
+                <option value="" disabled>Select position</option>
                 {POSITIONS.map(p => <option key={p} value={p}>{p}</option>)}
               </select>
               <div className="absolute right-3 top-3 pointer-events-none text-slate-500">
@@ -882,9 +886,11 @@ const PlayerInputForm: React.FC<Props> = ({ onSubmit, isLoading }) => {
                     <div className="relative">
                       <select
                         className={`${selectClass} text-xs py-2`}
-                        value={profile.athleticProfile[attr.key as keyof typeof profile.athleticProfile]}
+                        required
+                        value={profile.athleticProfile[attr.key as keyof typeof profile.athleticProfile] ?? ''}
                         onChange={(e) => handleAthleticChange(attr.key as any, e.target.value)}
                       >
+                        <option value="" disabled>Select rating</option>
                         {ATHLETIC_RATINGS.map(r => (
                           <option key={r} value={r}>{r.replace(/_/g, ' ')}</option>
                         ))}
@@ -917,7 +923,9 @@ const PlayerInputForm: React.FC<Props> = ({ onSubmit, isLoading }) => {
                 inputMode="decimal"
                 required
                 className={`${inputClass} font-mono pl-3`}
-                value={profile.academics.gpa === 0 || isNaN(profile.academics.gpa) ? '' : profile.academics.gpa}
+                pattern=".*\d.*"
+                title="Your GPA as a number, e.g. 3.5"
+                value={profile.academics.gpa ?? ''}
                 onChange={(e) => {
                   const raw = e.target.value;
                   // Allow empty, digits, and one decimal point while typing
@@ -982,19 +990,21 @@ const PlayerInputForm: React.FC<Props> = ({ onSubmit, isLoading }) => {
                     <Label>Year</Label>
                     <input
                       type="number"
+                      required
                       className={`${inputClass} py-1.5 font-mono text-center`}
-                      value={isNaN(season.year) ? '' : season.year}
-                      onChange={(e) => updateSeason(idx, 'year', parseInt(e.target.value))}
+                      placeholder={`e.g. ${new Date().getFullYear()}`}
+                      value={season.year ?? ''}
+                      onChange={(e) => updateSeason(idx, 'year', numberOrNull(e.target.value))}
                     />
                  </div>
                  <div className="col-span-2 md:col-span-2">
                     <Label>Competitive Level</Label>
                     <CompetitiveLevelSelect
-                      value={season.competitiveLevel || 'ECNL_GA'}
+                      value={season.competitiveLevel}
                       namedRoute={season.namedLeagueRoute ?? true}
-                      onSwitch={(isNamed, defaultLevel) => {
+                      onSwitch={(isNamed) => {
                         const newSeasons = [...profile.seasons];
-                        newSeasons[idx] = { ...newSeasons[idx], namedLeagueRoute: isNamed, competitiveLevel: defaultLevel };
+                        newSeasons[idx] = { ...newSeasons[idx], namedLeagueRoute: isNamed, competitiveLevel: null };
                         setProfile(prev => ({ ...prev, seasons: newSeasons }));
                       }}
                       onChangeLevel={(level) => updateSeason(idx, 'competitiveLevel', level)}
@@ -1013,9 +1023,11 @@ const PlayerInputForm: React.FC<Props> = ({ onSubmit, isLoading }) => {
                     <Label>Role</Label>
                     <select
                       className={`${inputClass} py-1.5`}
-                      value={season.mainRole}
+                      required
+                      value={season.mainRole ?? ''}
                       onChange={(e) => updateSeason(idx, 'mainRole', e.target.value)}
                     >
+                      <option value="" disabled>Select role</option>
                       <option value="Key_Starter">Starter (Plays &gt;70% of match)</option>
                       <option value="Rotation">Rotation (Plays 30-70% of match)</option>
                       <option value="Bench">Reserve (Plays &lt;30% of match)</option>
@@ -1052,8 +1064,9 @@ const PlayerInputForm: React.FC<Props> = ({ onSubmit, isLoading }) => {
                       type="number"
                       min="0"
                       className={`${inputClass} py-1.5 font-mono`}
-                      value={season.gamesPlayed || 0}
-                      onChange={(e) => updateSeason(idx, 'gamesPlayed', parseInt(e.target.value))}
+                      required
+                      value={season.gamesPlayed ?? ''}
+                      onChange={(e) => updateSeason(idx, 'gamesPlayed', numberOrNull(e.target.value))}
                     />
                   </div>
                   
@@ -1065,8 +1078,8 @@ const PlayerInputForm: React.FC<Props> = ({ onSubmit, isLoading }) => {
                         type="number"
                         min="0"
                         className={`${inputClass} py-1.5 font-mono`}
-                        value={season.cleanSheets || 0}
-                        onChange={(e) => updateSeason(idx, 'cleanSheets', parseInt(e.target.value))}
+                        value={season.cleanSheets ?? ''}
+                        onChange={(e) => updateSeason(idx, 'cleanSheets', numberOrNull(e.target.value))}
                       />
                     </div>
                   ) : (
@@ -1077,8 +1090,8 @@ const PlayerInputForm: React.FC<Props> = ({ onSubmit, isLoading }) => {
                           type="number"
                           min="0"
                           className={`${inputClass} py-1.5 font-mono`}
-                          value={season.goals || 0}
-                          onChange={(e) => updateSeason(idx, 'goals', parseInt(e.target.value))}
+                          value={season.goals ?? ''}
+                          onChange={(e) => updateSeason(idx, 'goals', numberOrNull(e.target.value))}
                         />
                       </div>
                       <div>
@@ -1087,8 +1100,8 @@ const PlayerInputForm: React.FC<Props> = ({ onSubmit, isLoading }) => {
                           type="number"
                           min="0"
                           className={`${inputClass} py-1.5 font-mono`}
-                          value={season.assists || 0}
-                          onChange={(e) => updateSeason(idx, 'assists', parseInt(e.target.value))}
+                          value={season.assists ?? ''}
+                          onChange={(e) => updateSeason(idx, 'assists', numberOrNull(e.target.value))}
                         />
                       </div>
                     </>
@@ -1097,18 +1110,17 @@ const PlayerInputForm: React.FC<Props> = ({ onSubmit, isLoading }) => {
 
               <div>
                 <Label>Minutes Played %</Label>
-                <div className="flex items-center space-x-4">
-                  <input
-                    type="range"
-                    min="0"
-                    max="100"
-                    step="5"
-                    className="w-full h-2 bg-slate-200 dark:bg-slate-800 rounded-lg appearance-none cursor-pointer"
-                    value={season.minutesPlayedPercent}
-                    onChange={(e) => updateSeason(idx, 'minutesPlayedPercent', parseInt(e.target.value))}
-                  />
-                  <span className="font-mono text-emerald-600 dark:text-emerald-400 text-sm w-12 text-right">{season.minutesPlayedPercent}%</span>
-                </div>
+                {/* A number, not a slider: a slider always shows a value, also when nobody has answered */}
+                <input
+                  type="number"
+                  min="0"
+                  max="100"
+                  required
+                  className={`${inputClass} py-1.5 font-mono`}
+                  placeholder="0 to 100"
+                  value={season.minutesPlayedPercent ?? ''}
+                  onChange={(e) => updateSeason(idx, 'minutesPlayedPercent', numberOrNull(e.target.value))}
+                />
               </div>
             </div>
           ))}
@@ -1131,9 +1143,11 @@ const PlayerInputForm: React.FC<Props> = ({ onSubmit, isLoading }) => {
               <div className="relative">
                 <select
                   className={selectClass}
-                  value={profile.videoType}
+                  required
+                  value={profile.videoType ?? ''}
                   onChange={(e) => handleInputChange('videoType', e.target.value)}
                 >
+                  <option value="" disabled>Select video</option>
                   <option value="None">No Video</option>
                   <option value="Raw_Game_Footage">Raw Game Footage (Unedited)</option>
                   <option value="Edited_Highlight_Reel">Edited Highlight Reel</option>
@@ -1147,7 +1161,9 @@ const PlayerInputForm: React.FC<Props> = ({ onSubmit, isLoading }) => {
                   ? "WARNING: Without video, your visibility score will be severely penalized."
                   : profile.videoType === 'Raw_Game_Footage'
                   ? "Raw footage is better than nothing, but coaches prefer concise reels."
-                  : "Great. An edited reel is the industry standard for remote recruiting."}
+                  : profile.videoType === 'Edited_Highlight_Reel'
+                  ? "Great. An edited reel is the industry standard for remote recruiting."
+                  : null}
               </p>
            </div>
            
@@ -1156,18 +1172,22 @@ const PlayerInputForm: React.FC<Props> = ({ onSubmit, isLoading }) => {
                 <Label>Coaches Emailed</Label>
                 <input
                   type="number"
+                  min="0"
+                  required
                   className={`${inputClass} font-mono`}
-                  value={isNaN(profile.coachesContacted) ? 0 : profile.coachesContacted}
-                  onChange={(e) => handleInputChange('coachesContacted', parseInt(e.target.value))}
+                  value={profile.coachesContacted ?? ''}
+                  onChange={(e) => handleInputChange('coachesContacted', numberOrNull(e.target.value))}
                 />
               </div>
               <div>
                 <Label>Personal Replies</Label>
                 <input
                   type="number"
+                  min="0"
+                  required
                   className={`${inputClass} font-mono`}
-                  value={isNaN(profile.responsesReceived) ? 0 : profile.responsesReceived}
-                  onChange={(e) => handleInputChange('responsesReceived', parseInt(e.target.value))}
+                  value={profile.responsesReceived ?? ''}
+                  onChange={(e) => handleInputChange('responsesReceived', numberOrNull(e.target.value))}
                 />
               </div>
               <div>
@@ -1191,8 +1211,10 @@ const PlayerInputForm: React.FC<Props> = ({ onSubmit, isLoading }) => {
                 <input
                   type="number"
                   className={`${inputClass} font-mono border-emerald-500/30 bg-emerald-50/30 dark:bg-emerald-900/10 dark:border-emerald-500/30 focus:border-emerald-500`}
-                  value={isNaN(profile.offersReceived) ? 0 : profile.offersReceived}
-                  onChange={(e) => handleInputChange('offersReceived', parseInt(e.target.value))}
+                  min="0"
+                  required
+                  value={profile.offersReceived ?? ''}
+                  onChange={(e) => handleInputChange('offersReceived', numberOrNull(e.target.value))}
                 />
               </div>
            </div>
@@ -1249,6 +1271,11 @@ const PlayerInputForm: React.FC<Props> = ({ onSubmit, isLoading }) => {
 
       {/* Submit Section */}
       <div className="pt-4 pb-8">
+        {missing.length > 0 && (
+          <p role="alert" className="mb-3 text-center text-sm text-red-700 dark:text-red-300">
+            Please answer first: {missing.join(', ')}.
+          </p>
+        )}
         <div className={`relative p-2 rounded-2xl border-2 border-dashed transition-all duration-300 ${
            isLoading 
             ? 'border-emerald-500/30 bg-emerald-50 dark:bg-emerald-950/10' 
