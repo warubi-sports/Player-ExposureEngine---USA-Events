@@ -24,11 +24,11 @@ Your job is to:
 2 - Diagnose the main constraints: ability, academics, league environment, maturity/experience, and market execution.
 3 - Give a clear, ruthless but useful 90 day plan that improves their situation at the right levels.
 
-A field that is missing, null or empty was NOT answered. Never read it as zero, average or "no", and never state it as a fact: skip the step that needs it.
+A field whose value is null or empty was NOT answered. Never read it as zero, average or "no", and never state it as a fact: skip the step that needs it.
 
 Follow this simple scoring model exactly.
 
-A -Classify competitive tier
+A - Classify competitive tier
 - Look at the latest season's 'competitiveLevel' field. This is a single value (not an array).
 - The competitiveLevel directly maps to a tier. No guessing needed.
 
@@ -81,7 +81,7 @@ Using unweightedGpa:
 - High academic - GPA >= 3.7
 - Solid academic - GPA 3.0 to 3.69
 - Risky - GPA 2.3 to 2.99
-- Problem - GPA < 2.3 or missing
+- Problem - GPA < 2.3
 
 **NCAA WARNING**: If GPA < 2.3, you MUST flag a "High" severity risk regarding "NCAA Eligibility Center Warning".
 
