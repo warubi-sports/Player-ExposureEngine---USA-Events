@@ -34,7 +34,7 @@ const Header: React.FC<HeaderProps> = ({ toggleTheme, isDark }) => {
 
           <div className="hidden sm:flex items-center space-x-2 px-3 py-1.5 bg-slate-100 dark:bg-slate-900/50 rounded-full border border-slate-200 dark:border-white/5">
             <div className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse"></div>
-            <span className="text-[10px] text-slate-500 dark:text-slate-300 font-mono tracking-wider">ELITE VISIBILITY ANALYTICS</span>
+            <span className="text-[10px] text-slate-600 dark:text-slate-300 font-mono tracking-wider">ELITE VISIBILITY ANALYTICS</span>
           </div>
         </div>
       </div>
