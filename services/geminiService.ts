@@ -1,4 +1,4 @@
-import { PlayerProfile, AnalysisResult, VerifiedReadiness, GapFactors, CompetitiveLevel, EstimatedCaliber } from "../types";
+import type { PlayerProfile, AnalysisResult, VerifiedReadiness, GapFactors, CompetitiveLevel, EstimatedCaliber } from "../types";
 
 const LEVELS = ["D1", "D2", "D3", "NAIA", "JUCO"] as const;
 
@@ -251,12 +251,12 @@ function computeEstimatedCaliber(profile: PlayerProfile): EstimatedCaliber {
 
     // Narrow range based on stats (starter + stats push toward top of range)
     const gamesPlayed = latestSeason.gamesPlayed || 0;
-    const goals = latestSeason.goals || 0;
-    const assists = latestSeason.assists || 0;
+    const { goals, assists } = latestSeason;
     const minutesPct = latestSeason.minutesPlayedPercent || 0;
 
-    // If strong playing time and production, push toward upper range
-    if (minutesPct >= 70 && gamesPlayed >= 15) {
+    // If strong playing time and production, push toward upper range. Goals and assists are
+    // optional: without both answers the production is unknown, never zero.
+    if (minutesPct >= 70 && gamesPlayed >= 15 && typeof goals === 'number' && typeof assists === 'number') {
       const ga = goals + assists;
       const gaPerGame = gamesPlayed > 0 ? ga / gamesPlayed : 0;
       if (gaPerGame >= 0.5) {
