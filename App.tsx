@@ -7,6 +7,7 @@ import { PlayerProfile, AnalysisResult, SchoolMode } from './types';
 import { analyzeExposure } from './services/geminiService';
 import { GraduationCap, Users, ShieldCheck, X, Globe, ArrowRight } from 'lucide-react';
 import { isSchoolSlug, leadReferralSource } from './lib/school-mode.js';
+import { errorMessage } from './lib/error-message.js';
 const FeedbackWidget = React.lazy(() => import('./components/FeedbackWidget').then(m => ({ default: m.FeedbackWidget })));
 
 // Google Analytics gtag type declaration
@@ -209,11 +210,7 @@ const App: React.FC = () => {
       window.scrollTo({ top: 0, behavior: 'smooth' });
     } catch (err: any) {
       console.error("Analysis Error Details:", err);
-      let errorMessage = "Failed to analyze profile. Please check your API key and try again.";
-      if (err instanceof Error) {
-        errorMessage += ` (${err.message})`;
-      }
-      setError(errorMessage);
+      setError(errorMessage(err));
     } finally {
       setIsLoading(false);
     }
@@ -238,8 +235,8 @@ const App: React.FC = () => {
       
       <main className="relative z-10 max-w-4xl mx-auto px-4 py-12">
         {error && (
-          <div className="mb-8 p-4 bg-red-100 dark:bg-red-950/30 border border-red-200 dark:border-red-500/20 rounded-xl flex items-center text-red-800 dark:text-red-200 text-sm backdrop-blur-sm">
-             <span className="font-bold mr-2">Error:</span> {error}
+          <div role="alert" className="mb-8 p-4 bg-red-100 dark:bg-red-950/30 border border-red-200 dark:border-red-500/20 rounded-xl flex items-center text-red-800 dark:text-red-200 text-sm backdrop-blur-sm">
+             {error}
           </div>
         )}
 
@@ -352,8 +349,8 @@ const App: React.FC = () => {
 
       <footer className="relative z-10 py-8 text-center font-mono print:hidden">
         <div className="flex flex-col items-center space-y-2">
-            <p className="text-[10px] text-slate-500 dark:text-slate-600">© {new Date().getFullYear()} ExposureEngine by Warubi Sports Analytics.</p>
-            <button onClick={() => setShowMethodology(true)} className="text-[10px] text-slate-400 hover:text-emerald-500 transition-colors underline decoration-slate-700 underline-offset-2">
+            <p className="text-[10px] text-slate-600 dark:text-slate-400">© {new Date().getFullYear()} ExposureEngine by Warubi Sports Analytics.</p>
+            <button onClick={() => setShowMethodology(true)} className="text-[10px] text-slate-600 dark:text-slate-400 hover:text-emerald-700 dark:hover:text-emerald-400 transition-colors underline underline-offset-2">
                 Learn how the score is calculated
             </button>
         </div>
