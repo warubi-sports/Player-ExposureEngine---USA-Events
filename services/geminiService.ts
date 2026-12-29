@@ -146,6 +146,7 @@ function enforceMonotonicOrdering(result: AnalysisResult): void {
 // --- Verified readiness (separate from visibility) ---
 
 const TIER_MULTIPLIER: Record<number, number> = {
+  5: 1.0,   // Top Elite (MLS NEXT) / Professional: face value
   4: 1.0,   // Elite: face value
   3: 0.75,  // High: unverified at top level
   2: 0.6,   // Mid
